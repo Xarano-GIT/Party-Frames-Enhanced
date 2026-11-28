@@ -16,9 +16,9 @@ And two bonus options!
 - Option to hide player surnames
 - Option to center name
 
-All above options can be configured within the addon settings page/ by typing /pfe, 
+All above options can be configured within the addon settings page *or* by typing **/pfe**, 
 however, /slash commands can be used too.
-Find all commands available with /pfe help
+Find all commands available with **/pfe help**
 
 
 ### **Note:**
