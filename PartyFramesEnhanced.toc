@@ -16,8 +16,8 @@
 ## Author: Xarano
 ## Category: User Interface
 ## IconTexture: Interface\Icons\inv_gizmo_bronzeframework_01
-## X-Curse-Project-ID: xxx
-## X-WoWI-ID: xxx
-## X-Wago-ID: xxx
+## X-Curse-Project-ID: 1838065
+## X-WoWI-ID: 27332
+## X-Wago-ID: nKWwoWKE
 
 PartyFramesEnhanced.lua
