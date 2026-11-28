@@ -1,0 +1,23 @@
+## Interface: 16001
+#
+# Mainline: 120107 (PTR), 120105 (Live)
+# Mists: 50504 (Live)
+# Cata: 40402 (Live)
+# Wrath: 30405 (Live)
+# Wrath (Titan): 38002 (Live China)
+# TBC: 20506 (Live)
+# Forever: 16001 (Live)
+# Vanilla: 11509 (Live)
+#
+## Title: Party Frames Enhanced
+## Notes: Adds numerous options to scale text and frame values of the default party frame!
+## SavedVariables: PartyFramesEnhancedDB
+## Version: 20261128
+## Author: Xarano
+## Category: User Interface
+## IconTexture: Interface\Icons\inv_gizmo_bronzeframework_01
+## X-Curse-Project-ID: xxx
+## X-WoWI-ID: xxx
+## X-Wago-ID: xxx
+
+PartyFramesEnhanced.lua
