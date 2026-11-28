@@ -6,15 +6,15 @@ Party Frames Enhanced is an addon that adds numerous options for changing text s
 
 This addon features numerous configuration options to suite your tastes:
 
-*Party frame width
-*Name text scale
-*Health/Mana text scale
-*Options to fit the health and mana bar texture to the new frame width
-*Leader crown offsets
+- Party frame width
+- Name text scale
+- Health/Mana text scale
+- Options to fit the health and mana bar texture to the new frame width
+- Leader crown offsets
 
 And two bonus options!
-*Option to hide player surnames
-*Option to center name
+- Option to hide player surnames
+- Option to center name
 
 All above options can be configured within the addon settings page/ by typing /pfe, 
 however, /slash commands can be used too.
