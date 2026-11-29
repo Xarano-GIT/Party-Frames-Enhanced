@@ -34,6 +34,6 @@ Due to Blizzard restrictions, any changes made during combat will take effect af
 
 ### **Available to download below:**
 
-* [Curseforge](https://url)
-* [Wago](https://url)
-* [WowInterface](https://url)
+* [Curseforge](https://www.curseforge.com/wow/addons/party-frames-enhanced)
+* [Wago](https://addons.wago.io/addons/party-frames-enhanced)
+* [WowInterface](https://www.wowinterface.com/downloads/info27332-PartyFramesEnhanced.html)
