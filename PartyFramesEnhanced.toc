@@ -12,7 +12,7 @@
 ## Title: Party Frames Enhanced
 ## Notes: Adds numerous options to scale text and frame values of the default party frame!
 ## SavedVariables: PartyFramesEnhancedDB
-## Version: 20261129
+## Version: 20261130
 ## Author: Xarano
 ## Category: User Interface
 ## IconTexture: Interface\Icons\inv_gizmo_bronzeframework_01

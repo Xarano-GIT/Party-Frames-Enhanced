@@ -293,20 +293,58 @@ local function applyFonts()
     end
 end
 
-local function applyWidth()
+local busy = false
+local queued = false
+local applyWidth
 
-    if InCombatLockdown() then
-        pendingWidth = true
+local function queueLayout()
+    if busy or queued or not db then
         return
     end
-    pendingWidth = false
+    queued = true
+    C_Timer.After(0, function()
+        queued = false
+        applyWidth()
+    end)
+end
+
+local function watch(obj, methods)
+    if not obj or obj.__pfeWatched then
+        return
+    end
+    obj.__pfeWatched = true
+    for _, m in ipairs(methods) do
+        if obj[m] then
+            hooksecurefunc(obj, m, queueLayout)
+        end
+    end
+end
+
+local function layoutAll()
+    local inCombat = InCombatLockdown()
+    pendingWidth = inCombat
     local x = db.width
     local bx = x + db.left + db.right
     for _, f in ipairs(memberFrames()) do
         local name, hp, mp = parts(f)
         local hc = f.HealthBarContainer
         local mmask = mp and mp.ManaBarMask
-        widen(f, x)
+        watch(f, {"ToPlayerArt", "ToVehicleArt", "UpdateArt", "UpdateMember"})
+        for _, o in ipairs({hc, hp, mp}) do
+            watch(o, {"SetPoint", "SetWidth", "SetSize"})
+        end
+        watch(hc and hc.HealthBarMask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
+        watch(mmask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
+        for _, bar in ipairs({hp, mp}) do
+            if bar then
+                for _, fs in pairs(barTexts(bar)) do
+                    watch(fs, {"SetPoint"})
+                end
+            end
+        end
+        if not inCombat then
+            widen(f, x)
+        end
         widen(name, x)
         widen(hc, x)
         local ml = db.left - db.mana
@@ -323,12 +361,26 @@ local function applyWidth()
         placeLeader(f, x)
         alignMana(hp, mp, hc)
         C_Timer.After(0, function()
-            alignMana(hp, mp, hc)
+            busy = true
+            pcall(alignMana, hp, mp, hc)
+            busy = false
         end)
         sliceArt(f.Texture, x)
         sliceArt(f.VehicleTexture, x)
         sliceArt(f.threatIndicator, x)
         sliceArt(f.PartyMemberOverlay and f.PartyMemberOverlay.Status, x)
+    end
+end
+
+function applyWidth()
+    if not db or busy then
+        return
+    end
+    busy = true
+    local ok, err = pcall(layoutAll)
+    busy = false
+    if not ok then
+        geterrorhandler()(err)
     end
 end
 
