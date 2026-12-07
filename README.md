@@ -27,6 +27,8 @@ Due to Blizzard restrictions, any changes made during combat will take effect af
 
 * * *
 
+![](https://img.shields.io/badge/Supports-Midnight-purple?style=flat&logo=battledotnet&logoColor=purple)
+
 ![](https://img.shields.io/badge/Supports-Forever-cyan?style=flat&logo=battledotnet&logoColor=cyan)
 
 
