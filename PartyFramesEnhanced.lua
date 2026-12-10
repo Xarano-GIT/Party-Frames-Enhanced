@@ -13,6 +13,29 @@ local defaults = {
 local db
 local pendingWidth = false
 
+local function locked(obj)
+    if not obj or not InCombatLockdown() then
+        return false
+    end
+    local ok, res = pcall(function()
+        if obj.IsForbidden and obj:IsForbidden() then
+            return true
+        end
+        if obj.IsAnchoringRestricted and obj:IsAnchoringRestricted() then
+            return true
+        end
+        if obj.IsProtected and obj:IsProtected() then
+            return true
+        end
+        return false
+    end)
+    if not ok or res then
+        pendingWidth = true
+        return true
+    end
+    return false
+end
+
 local function resize(fs, size)
     if not fs or not fs.GetFont then
         return
@@ -57,13 +80,16 @@ local function widen(obj, extra)
         end
         obj.__pfeWidth = w
     end
+    if locked(obj) then
+        return
+    end
     obj:SetWidth(obj.__pfeWidth + extra)
 end
 
 local SPLIT = 0.72
 
 local function sliceArt(tex, extra)
-    if not tex or not tex.GetAtlas then
+    if not tex or not tex.GetAtlas or locked(tex) then
         return
     end
     local s = tex.__pfe
@@ -165,9 +191,12 @@ local function shift(obj, dx, fallback, dy)
         return
     end
     if not obj.__pfePoints then
+        if locked(obj) then
+            return
+        end
         obj.__pfePoints = readPoints(obj) or fallback
     end
-    if not obj.__pfePoints then
+    if not obj.__pfePoints or locked(obj) then
         return
     end
     local new = {}
@@ -214,7 +243,7 @@ local function alignMana(hp, mp, hc)
         local h, m = hp[key], mp[key]
         local hpt = h and h.__pfePoints and h.__pfePoints[1]
         local mpt = m and m.__pfePoints and m.__pfePoints[1]
-        if hpt and mpt then
+        if hpt and mpt and not locked(m) then
             pcall(function()
                 local rel = hpt[2] or hc or hp
                 local relPt = hpt[3] or hpt[1]
