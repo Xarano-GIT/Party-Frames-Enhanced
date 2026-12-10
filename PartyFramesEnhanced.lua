@@ -36,14 +36,39 @@ local function locked(obj)
     return false
 end
 
+local function enforceFont(fs)
+    if fs.__pfeFontBusy or not fs.__pfeSize then
+        return
+    end
+    local ok, font, cur, flags = pcall(fs.GetFont, fs)
+    if not ok or not font then
+        return
+    end
+    if issecretvalue and (issecretvalue(font) or issecretvalue(cur) or issecretvalue(flags)) then
+        return
+    end
+    if type(cur) == "number" and math.abs(cur - fs.__pfeSize) < 0.05 then
+        return
+    end
+    fs.__pfeFontBusy = true
+    pcall(fs.SetFont, fs, font, fs.__pfeSize, flags or "")
+    fs.__pfeFontBusy = false
+end
+
 local function resize(fs, size)
     if not fs or not fs.GetFont then
         return
     end
-    local font, _, flags = fs:GetFont()
-    if font then
-        fs:SetFont(font, size, flags)
+    fs.__pfeSize = size
+    if not fs.__pfeFontHooked then
+        fs.__pfeFontHooked = true
+        for _, m in ipairs({"SetFont", "SetFontObject"}) do
+            if fs[m] then
+                hooksecurefunc(fs, m, enforceFont)
+            end
+        end
     end
+    enforceFont(fs)
 end
 
 local function barTexts(bar)
@@ -333,6 +358,7 @@ local function queueLayout()
     queued = true
     C_Timer.After(0, function()
         queued = false
+        pcall(applyFonts)
         applyWidth()
     end)
 end
@@ -358,9 +384,11 @@ local function layoutAll()
         local name, hp, mp = parts(f)
         local hc = f.HealthBarContainer
         local mmask = mp and mp.ManaBarMask
-        watch(f, {"ToPlayerArt", "ToVehicleArt", "UpdateArt", "UpdateMember"})
+        watch(f,
+            {"ToPlayerArt", "ToVehicleArt", "UpdateArt", "UpdateMember", "UpdateNameTextAnchors",
+             "UpdateHealthBarTextAnchors", "UpdateManaBarTextAnchors"})
         for _, o in ipairs({hc, hp, mp}) do
-            watch(o, {"SetPoint", "SetWidth", "SetSize"})
+            watch(o, {"SetPoint", "SetAllPoints", "SetWidth", "SetSize"})
         end
         watch(hc and hc.HealthBarMask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
         watch(mmask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
