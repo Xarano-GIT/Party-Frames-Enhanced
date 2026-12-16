@@ -1,4 +1,4 @@
-## Interface: 120200, 120107, 16001
+## Interface: 120200, 120107, 16002, 16001
 #
 # Mainline: 120200 (PTR), 120107 (Live)
 # Mists: 50504 (Live)
@@ -6,7 +6,7 @@
 # Wrath: 30405 (Live)
 # Wrath (Titan): 38002 (Live China)
 # TBC: 20506 (Live)
-# Forever: 16001 (Live)
+# Forever: 16002 (PTR), 16001 (Live)
 # Vanilla: 11509 (Live)
 #
 ## Title: Party Frames Enhanced
