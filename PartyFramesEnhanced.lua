@@ -12,24 +12,40 @@ local defaults = {
 }
 local db
 local pendingWidth = false
+local tracked = setmetatable({}, {
+    __mode = "k"
+})
+
+local function track(obj)
+    local e = tracked[obj]
+    if not e then
+        e = {}
+        tracked[obj] = e
+    end
+    return e
+end
 
 local function locked(obj)
-    if not obj or not InCombatLockdown() then
+    if not obj then
         return false
     end
-    local ok, res = pcall(function()
+    local inCombat = InCombatLockdown()
+    local ok, reason = pcall(function()
         if obj.IsForbidden and obj:IsForbidden() then
-            return true
+            return "forbidden"
         end
         if obj.IsAnchoringRestricted and obj:IsAnchoringRestricted() then
-            return true
+            return "anchoring restricted"
         end
-        if obj.IsProtected and obj:IsProtected() then
-            return true
+        if inCombat and obj.IsProtected and obj:IsProtected() then
+            return "protected in combat"
         end
-        return false
+        return nil
     end)
-    if not ok or res then
+    if not ok then
+        reason = "check failed"
+    end
+    if reason and inCombat then
         pendingWidth = true
         return true
     end
@@ -109,6 +125,7 @@ local function widen(obj, extra)
         return
     end
     obj:SetWidth(obj.__pfeWidth + extra)
+    track(obj).w = obj.__pfeWidth + extra
 end
 
 local SPLIT = 0.72
@@ -233,6 +250,7 @@ local function shift(obj, dx, fallback, dy)
     for _, p in ipairs(new) do
         obj:SetPoint(unpack(p))
     end
+    track(obj).p = new[1]
 end
 
 local function keepText(bar, L, R, dy, rel)
@@ -285,6 +303,7 @@ local function alignMana(hp, mp, hc)
                 end
                 m:ClearAllPoints()
                 m:SetPoint(hpt[1], mp, relPt, hpt[4] + base, mpt[5])
+                track(m).p = {hpt[1], mp, relPt, hpt[4] + base, mpt[5]}
             end)
         end
     end
@@ -351,7 +370,7 @@ local busy = false
 local queued = false
 local applyWidth
 
-local function queueLayout()
+local function queueLayout(reason)
     if busy or queued or not db then
         return
     end
@@ -359,7 +378,7 @@ local function queueLayout()
     C_Timer.After(0, function()
         queued = false
         pcall(applyFonts)
-        applyWidth()
+        applyWidth(reason or "queued")
     end)
 end
 
@@ -370,71 +389,85 @@ local function watch(obj, methods)
     obj.__pfeWatched = true
     for _, m in ipairs(methods) do
         if obj[m] then
-            hooksecurefunc(obj, m, queueLayout)
+            hooksecurefunc(obj, m, function()
+                if busy then
+                    return
+                end
+                queueLayout("blizzard " .. m)
+            end)
         end
     end
 end
 
-local function layoutAll()
+local function try(fn, ...)
+    pcall(fn, ...)
+end
+
+local function layoutFrame(i, f, x, bx, inCombat)
+    local name, hp, mp = parts(f)
+    local hc = f.HealthBarContainer
+    local mmask = mp and mp.ManaBarMask
+    watch(f,
+        {"ToPlayerArt", "ToVehicleArt", "UpdateArt", "UpdateMember", "UpdateNameTextAnchors",
+         "UpdateHealthBarTextAnchors", "UpdateManaBarTextAnchors"})
+    for _, o in pairs({hc, hp, mp}) do
+        watch(o, {"SetPoint", "SetAllPoints", "SetWidth", "SetSize"})
+    end
+    watch(hc and hc.HealthBarMask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
+    watch(mmask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
+    for _, bar in pairs({hp, mp}) do
+        for _, fs in pairs(barTexts(bar)) do
+            watch(fs, {"SetPoint", "ClearAllPoints"})
+        end
+    end
+    if not inCombat then
+        try(widen, f, x)
+        if tracked[f] then
+            tracked[f].ooc = true
+        end
+    end
+    local ml = db.left - db.mana
+    try(widen, name, x)
+    try(widen, hc, x)
+    try(shift, hp, -db.left)
+    try(widen, hp, bx)
+    try(shift, hc and hc.HealthBarMask, -db.left)
+    try(widen, hc and hc.HealthBarMask, bx)
+    try(shift, mp, -ml)
+    try(widen, mp, x + ml + db.right)
+    try(shift, mmask, -ml)
+    try(widen, mmask, x + ml + db.right)
+    try(keepText, hp, 0, 0, 0, hc)
+    try(keepText, mp, ml, db.right, 0)
+    try(placeLeader, f, x)
+    try(alignMana, hp, mp, hc)
+    C_Timer.After(0, function()
+        busy = true
+        pcall(alignMana, hp, mp, hc)
+        busy = false
+    end)
+    try(sliceArt, f.Texture, x)
+    try(sliceArt, f.VehicleTexture, x)
+    try(sliceArt, f.threatIndicator, x)
+    try(sliceArt, f.PartyMemberOverlay and f.PartyMemberOverlay.Status, x)
+end
+
+local function layoutAll(reason)
     local inCombat = InCombatLockdown()
     pendingWidth = inCombat
     local x = db.width
     local bx = x + db.left + db.right
-    for _, f in ipairs(memberFrames()) do
-        local name, hp, mp = parts(f)
-        local hc = f.HealthBarContainer
-        local mmask = mp and mp.ManaBarMask
-        watch(f,
-            {"ToPlayerArt", "ToVehicleArt", "UpdateArt", "UpdateMember", "UpdateNameTextAnchors",
-             "UpdateHealthBarTextAnchors", "UpdateManaBarTextAnchors"})
-        for _, o in ipairs({hc, hp, mp}) do
-            watch(o, {"SetPoint", "SetAllPoints", "SetWidth", "SetSize"})
-        end
-        watch(hc and hc.HealthBarMask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
-        watch(mmask, {"SetAtlas", "SetPoint", "SetWidth", "SetSize"})
-        for _, bar in ipairs({hp, mp}) do
-            if bar then
-                for _, fs in pairs(barTexts(bar)) do
-                    watch(fs, {"SetPoint"})
-                end
-            end
-        end
-        if not inCombat then
-            widen(f, x)
-        end
-        widen(name, x)
-        widen(hc, x)
-        local ml = db.left - db.mana
-        shift(hp, -db.left)
-        widen(hp, bx)
-        shift(hc and hc.HealthBarMask, -db.left)
-        widen(hc and hc.HealthBarMask, bx)
-        shift(mp, -ml)
-        widen(mp, x + ml + db.right)
-        shift(mmask, -ml)
-        widen(mmask, x + ml + db.right)
-        keepText(hp, 0, 0, 0, hc)
-        keepText(mp, ml, db.right, 0)
-        placeLeader(f, x)
-        alignMana(hp, mp, hc)
-        C_Timer.After(0, function()
-            busy = true
-            pcall(alignMana, hp, mp, hc)
-            busy = false
-        end)
-        sliceArt(f.Texture, x)
-        sliceArt(f.VehicleTexture, x)
-        sliceArt(f.threatIndicator, x)
-        sliceArt(f.PartyMemberOverlay and f.PartyMemberOverlay.Status, x)
+    for i, f in ipairs(memberFrames()) do
+        try(layoutFrame, i, f, x, bx, inCombat)
     end
 end
 
-function applyWidth()
+function applyWidth(reason)
     if not db or busy then
         return
     end
     busy = true
-    local ok, err = pcall(layoutAll)
+    local ok, err = pcall(layoutAll, reason)
     busy = false
     if not ok then
         geterrorhandler()(err)
@@ -445,9 +478,65 @@ local function apply()
     if not db then
         return
     end
+    for _, e in pairs(tracked) do
+        e.skip = nil
+        e.miss = 0
+    end
     applyFonts()
     applyNames()
-    applyWidth()
+    applyWidth("settings/apply")
+end
+
+local FREEZE_EVENTS = {"GROUP_ROSTER_UPDATE", "UPDATE_ACTIVE_BATTLEFIELD", "UNIT_PHASE", "UNIT_CONNECTION",
+                       "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "UNIT_OTHER_PARTY_CHANGED", "PARTY_MEMBER_ENABLE",
+                       "PARTY_MEMBER_DISABLE", "UNIT_CTR_OPTIONS", "INSTANCE_GROUP_SIZE_CHANGED", "UNIT_PET"}
+local frozen = {}
+
+local function freezeTargets()
+    local list = {}
+    if PartyFrame then
+        list[#list + 1] = PartyFrame
+    end
+    for _, f in ipairs(memberFrames()) do
+        list[#list + 1] = f
+    end
+    return list
+end
+
+local function freeze()
+    if not db or #frozen > 0 then
+        return
+    end
+    for _, f in ipairs(freezeTargets()) do
+        for _, e in ipairs(FREEZE_EVENTS) do
+            local ok, isReg, u1, u2 = pcall(f.IsEventRegistered, f, e)
+            if ok and isReg then
+                local done = pcall(f.UnregisterEvent, f, e)
+                if done then
+                    frozen[#frozen + 1] = {f, e, u1, u2}
+                end
+            end
+        end
+    end
+end
+
+local function unfreeze()
+    if #frozen == 0 then
+        return
+    end
+    for _, r in ipairs(frozen) do
+        local f, e, u1, u2 = r[1], r[2], r[3], r[4]
+        if type(u1) == "string" and f.RegisterUnitEvent then
+            if type(u2) == "string" then
+                pcall(f.RegisterUnitEvent, f, e, u1, u2)
+            else
+                pcall(f.RegisterUnitEvent, f, e, u1)
+            end
+        else
+            pcall(f.RegisterEvent, f, e)
+        end
+    end
+    wipe(frozen)
 end
 
 local ev = CreateFrame("Frame")
@@ -455,6 +544,7 @@ ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("GROUP_ROSTER_UPDATE")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= "PartyFramesEnhanced" then
@@ -468,19 +558,116 @@ ev:SetScript("OnEvent", function(_, event, arg1)
             end
         end
         db.debug = nil
+        db.log = nil
+        db.freeze = nil
         if db.width < 1 then
             db.width = 1
         end
         if PartyMemberFrame_UpdateMember then
             hooksecurefunc("PartyMemberFrame_UpdateMember", apply)
         end
-    elseif event == "PLAYER_REGEN_ENABLED" then
-        if pendingWidth and db then
-            applyWidth()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if db then
+            freeze()
         end
+        return
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if db then
+            unfreeze()
+            pcall(applyFonts)
+            applyWidth("combat ended")
+        end
+        return
+    elseif event ~= "PLAYER_ENTERING_WORLD" and event ~= "GROUP_ROSTER_UPDATE" then
+        if type(arg1) == "string" and not (issecretvalue and issecretvalue(arg1)) and arg1 ~= "player" and
+            not arg1:find("^party") then
+            return
+        end
+        queueLayout(event)
         return
     end
     apply()
+end)
+
+for _, e in ipairs({"UNIT_CONNECTION", "UNIT_PHASE", "PARTY_LEADER_CHANGED", "UNIT_ENTERED_VEHICLE",
+                    "UNIT_EXITED_VEHICLE", "UNIT_PET", "PLAYER_ROLES_ASSIGNED", "UNIT_FLAGS",
+                    "UNIT_OTHER_PARTY_CHANGED", "INSTANCE_GROUP_SIZE_CHANGED", "UNIT_THREAT_SITUATION_UPDATE",
+                    "UNIT_THREAT_LIST_UPDATE", "UNIT_IN_RANGE_UPDATE", "UNIT_DISPLAYPOWER", "UNIT_MAXHEALTH",
+                    "PLAYER_REGEN_DISABLED", "ZONE_CHANGED_NEW_AREA"}) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+
+local function drifted(obj, e, inCombat)
+    if (e.skipUntil and GetTime() < e.skipUntil) or (inCombat and e.ooc) then
+        return false
+    end
+    local ok, bad = pcall(function()
+        if e.w then
+            local w = obj:GetWidth()
+            if issecretvalue and issecretvalue(w) then
+                return "secret"
+            end
+            if math.abs(w - e.w) > 0.5 then
+                return true
+            end
+        end
+        if e.p then
+            local pt, rel, _, px, py = obj:GetPoint(1)
+            if issecretvalue and (issecretvalue(pt) or issecretvalue(rel) or issecretvalue(px) or issecretvalue(py)) then
+                return "secret"
+            end
+            if pt ~= e.p[1] or (e.p[2] and rel ~= e.p[2]) then
+                return true
+            end
+            if math.abs((px or 0) - e.p[4]) > 0.5 or math.abs((py or 0) - e.p[5]) > 0.5 then
+                return true
+            end
+        end
+        return false
+    end)
+    if not ok then
+        return false
+    end
+    return bad
+end
+
+local watchdog = CreateFrame("Frame")
+local elapsedSince, ticks = 0, 0
+watchdog:SetScript("OnUpdate", function(_, elapsed)
+    elapsedSince = elapsedSince + elapsed
+    if elapsedSince < 0.5 then
+        return
+    end
+    elapsedSince = 0
+    ticks = ticks + 1
+    if not db or busy or queued then
+        return
+    end
+    local inCombat = InCombatLockdown()
+    local found, secret = false, false
+    for obj, e in pairs(tracked) do
+        local bad = drifted(obj, e, inCombat)
+        if bad == true then
+            found = true
+            if not inCombat then
+                e.miss = (e.miss or 0) + 1
+                if e.miss >= 5 then
+                    e.miss = 0
+                    e.skipUntil = GetTime() + 5
+                end
+            end
+        elseif bad == "secret" then
+            secret = true
+        else
+            e.miss = 0
+        end
+    end
+    if found then
+        pcall(applyFonts)
+        applyWidth("watchdog drift")
+    elseif secret and not inCombat and ticks % 2 == 0 then
+        applyWidth("watchdog secret")
+    end
 end)
 
 local panel = CreateFrame("Frame")
